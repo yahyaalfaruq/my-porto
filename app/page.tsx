@@ -69,6 +69,12 @@ export default function PortfolioPage() {
   // Contact form state
   const [formSubmitted, setFormSubmitted] = useState(false);
 
+  // 3D Loading screen state
+  const [loading, setLoading] = useState(true);
+  const [loaderGone, setLoaderGone] = useState(false);
+  const [loaderProgress, setLoaderProgress] = useState(0);
+  const [loaderStageIdx, setLoaderStageIdx] = useState(0);
+
   // Refs
   const heroWrapRef = useRef<HTMLDivElement | null>(null);
   const langSwitcherRef = useRef<HTMLDivElement | null>(null);
@@ -113,6 +119,54 @@ export default function PortfolioPage() {
       return next;
     });
   };
+
+  // 3D Loader animation
+  useEffect(() => {
+    document.body.classList.add('is-loading');
+    let progress = 0;
+    let target = 78;
+    let finished = false;
+    const minDuration = 1050;
+    const start = performance.now();
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      setLoaderProgress(100);
+      setLoaderStageIdx(3);
+      window.setTimeout(() => {
+        setLoading(false);
+        document.body.classList.remove('is-loading');
+        window.setTimeout(() => setLoaderGone(true), 600);
+      }, 240);
+    };
+
+    const timer = window.setInterval(() => {
+      if (performance.now() - start >= minDuration) {
+        target = 100;
+      }
+      progress += Math.max(1.4, (target - progress) * 0.16);
+      if (progress >= 99.4 && target === 100) {
+        window.clearInterval(timer);
+        finish();
+        return;
+      }
+      const p = Math.min(99, Math.floor(progress));
+      setLoaderProgress(p);
+      setLoaderStageIdx(Math.min(3, Math.floor((p / 100) * 4)));
+    }, 28);
+
+    const safety = window.setTimeout(() => {
+      window.clearInterval(timer);
+      finish();
+    }, 2400);
+
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(safety);
+      document.body.classList.remove('is-loading');
+    };
+  }, []);
 
   // Typewriter loop
   useEffect(() => {
@@ -217,7 +271,8 @@ export default function PortfolioPage() {
       wrap.classList.remove('is-dragging');
       wrap.style.transition =
         'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1)';
-      wrap.style.transform = 'translate3d(0px, 0px, 0px) rotate(0deg)';
+      wrap.style.transform =
+        'perspective(1000px) translate3d(0px, 0px, 0px) rotateX(0deg) rotateY(0deg) rotate(0deg)';
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -237,20 +292,41 @@ export default function PortfolioPage() {
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!dragging || e.pointerId !== activePointerId) return;
-      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
-        resetPosition();
+      if (dragging && e.pointerId === activePointerId) {
+        if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+          resetPosition();
+          return;
+        }
+        const rawDx = e.clientX - startX;
+        const rawDy = e.clientY - startY;
+        const maxRadius = 100;
+        const dist = Math.hypot(rawDx, rawDy);
+        const scale =
+          dist > maxRadius ? (maxRadius + (dist - maxRadius) * 0.25) / dist : 1;
+        const dx = rawDx * scale;
+        const dy = rawDy * scale;
+        const rx = (-dy * 0.08).toFixed(2);
+        const ry = (dx * 0.08).toFixed(2);
+        wrap.style.transform = `perspective(1000px) translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotateX(${rx}deg) rotateY(${ry}deg) rotate(${(dx * 0.03).toFixed(2)}deg)`;
         return;
       }
-      const rawDx = e.clientX - startX;
-      const rawDy = e.clientY - startY;
-      const maxRadius = 100;
-      const dist = Math.hypot(rawDx, rawDy);
-      const scale =
-        dist > maxRadius ? (maxRadius + (dist - maxRadius) * 0.25) / dist : 1;
-      const dx = rawDx * scale;
-      const dy = rawDy * scale;
-      wrap.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) rotate(${(dx * 0.035).toFixed(2)}deg)`;
+
+      if (!dragging && e.pointerType === 'mouse') {
+        const rect = wrap.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width - 0.5;
+        const py = (e.clientY - rect.top) / rect.height - 0.5;
+        wrap.style.transition = 'transform 0.16s ease-out';
+        wrap.style.transform = `perspective(1000px) rotateX(${(-py * 10).toFixed(2)}deg) rotateY(${(px * 10).toFixed(2)}deg)`;
+      }
+    };
+
+    const onPointerLeave = () => {
+      if (!dragging) {
+        wrap.style.transition =
+          'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)';
+        wrap.style.transform =
+          'perspective(1000px) translate3d(0px, 0px, 0px) rotateX(0deg) rotateY(0deg) rotate(0deg)';
+      }
     };
 
     const onPointerUp = () => {
@@ -259,6 +335,7 @@ export default function PortfolioPage() {
 
     wrap.addEventListener('pointerdown', onPointerDown);
     wrap.addEventListener('pointermove', onPointerMove);
+    wrap.addEventListener('pointerleave', onPointerLeave);
     wrap.addEventListener('pointerup', onPointerUp);
     wrap.addEventListener('pointercancel', onPointerUp);
     wrap.addEventListener('lostpointercapture', onPointerUp);
@@ -268,6 +345,7 @@ export default function PortfolioPage() {
     return () => {
       wrap.removeEventListener('pointerdown', onPointerDown);
       wrap.removeEventListener('pointermove', onPointerMove);
+      wrap.removeEventListener('pointerleave', onPointerLeave);
       wrap.removeEventListener('pointerup', onPointerUp);
       wrap.removeEventListener('pointercancel', onPointerUp);
       wrap.removeEventListener('lostpointercapture', onPointerUp);
@@ -417,6 +495,28 @@ export default function PortfolioPage() {
     [repos]
   );
 
+  const handleCardTiltMove = (e: React.MouseEvent<HTMLElement>) => {
+    const card = e.currentTarget;
+    const rect = card.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const rx = ((y - rect.height / 2) / (rect.height / 2)) * -4.5;
+    const ry = ((x - rect.width / 2) / (rect.width / 2)) * 4.5;
+    card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`;
+    const shine = card.querySelector<HTMLElement>('.card-shine');
+    if (shine) {
+      shine.style.background = `radial-gradient(circle at ${((x / rect.width) * 100).toFixed(1)}% ${((y / rect.height) * 100).toFixed(1)}%, rgba(255,255,255,0.09) 0%, transparent 65%)`;
+    }
+  };
+
+  const handleCardTiltLeave = (e: React.MouseEvent<HTMLElement>) => {
+    const card = e.currentTarget;
+    card.style.transform =
+      'perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0px)';
+    const shine = card.querySelector<HTMLElement>('.card-shine');
+    if (shine) shine.style.background = 'none';
+  };
+
   const handleContactSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFormSubmitted(true);
@@ -433,8 +533,60 @@ export default function PortfolioPage() {
     ar: { label: 'AR' },
   };
 
+  const loaderStages = ['initializing 3d stage', 'loading assets', 'syncing repositories', 'ready'];
+
   return (
     <>
+      {/* 3D Loading Screen */}
+      {!loaderGone && (
+        <div
+          className={`loader ${!loading ? 'is-hidden' : ''}`}
+          aria-live="polite"
+          aria-label="Loading Portofolio"
+        >
+          <div className="loader-floor-3d" aria-hidden="true"></div>
+
+          <div className="loader-stage-3d">
+            <div className="loader-cube-scene" aria-hidden="true">
+              <div className="loader-cube-3d">
+                <div className="loader-cube-face front">YAF</div>
+                <div className="loader-cube-face back">&lt;/&gt;</div>
+                <div className="loader-cube-face right">3D</div>
+                <div className="loader-cube-face left">TS</div>
+                <div className="loader-cube-face top">UI</div>
+                <div className="loader-cube-face bottom">DEV</div>
+              </div>
+            </div>
+
+            <div className="loader-3d-title-wrap">
+              <div className="loader-3d-title">
+                <span className="loader-3d-text-depth" aria-hidden="true">
+                  PORTOFOLIO
+                </span>
+                <span className="loader-3d-text-main">PORTOFOLIO</span>
+              </div>
+              <div className="loader-3d-sub">Yahya Al Faruq</div>
+            </div>
+
+            <div className="loader-progress-wrap">
+              <div className="loader-progress-meta">
+                <span>
+                  &gt; {loaderStages[loaderStageIdx] || 'initializing'}
+                  <span className="loader-caret">_</span>
+                </span>
+                <strong>{loaderProgress}%</strong>
+              </div>
+              <div className="loader-bar">
+                <div
+                  className="loader-bar-fill"
+                  style={{ width: `${loaderProgress}%` }}
+                ></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <header id="header" className={scrolled ? 'scrolled' : ''}>
         <div className="container">
@@ -587,6 +739,20 @@ export default function PortfolioPage() {
               <span className="typewriter">{twText}</span>
             </div>
             <p className="hero-desc">{dict.hero_desc}</p>
+            <div className="hero-3d-elements-strip" aria-label="Core Technologies">
+              <span className="el-3d-chip">
+                <i className="fab fa-laravel"></i> Laravel 12
+              </span>
+              <span className="el-3d-chip">
+                <i className="fab fa-react"></i> React &amp; Next.js
+              </span>
+              <span className="el-3d-chip">
+                <i className="fas fa-cube"></i> TypeScript
+              </span>
+              <span className="el-3d-chip">
+                <i className="fas fa-database"></i> Supabase
+              </span>
+            </div>
             <div className="hero-cta">
               <a href="#projects" className="btn btn-primary">
                 <span>{dict.cta_work}</span>{' '}
@@ -617,22 +783,39 @@ export default function PortfolioPage() {
             </div>
           </div>
 
-          <div className="hero-image" ref={heroWrapRef}>
-            <img
-              src="/assets/profile.png"
-              alt="Yahya Al Faruq"
-              id="heroImg"
-              draggable={false}
-              onDragStart={(e) => e.preventDefault()}
-            />
-            <div className="floating-badge badge-react">
-              <i className="fab fa-react"></i> React &amp; TS
+          <div className="hero-visual-col">
+            <div className="hero-3d-bg-grid" aria-hidden="true"></div>
+            <div className="hero-3d-cube-wrap" aria-hidden="true">
+              <div className="hero-3d-cube">
+                <span className="f1"></span>
+                <span className="f2"></span>
+                <span className="f3"></span>
+                <span className="f4"></span>
+                <span className="f5"></span>
+                <span className="f6"></span>
+              </div>
             </div>
-            <div className="floating-badge badge-node">
-              <i className="fab fa-node-js"></i> Node.js
-            </div>
-            <div className="floating-badge badge-laravel">
-              <i className="fab fa-laravel"></i> Laravel 12
+            <div className="hero-3d-ring" aria-hidden="true"></div>
+
+            <div className="hero-image" ref={heroWrapRef}>
+              <div className="hero-image-glow" aria-hidden="true"></div>
+              <div className="hero-image-frame-3d" aria-hidden="true"></div>
+              <img
+                src="/assets/profile.png"
+                alt="Yahya Al Faruq"
+                id="heroImg"
+                draggable={false}
+                onDragStart={(e) => e.preventDefault()}
+              />
+              <div className="floating-badge badge-react">
+                <i className="fab fa-react"></i> React &amp; TS
+              </div>
+              <div className="floating-badge badge-node">
+                <i className="fab fa-node-js"></i> Node.js
+              </div>
+              <div className="floating-badge badge-laravel">
+                <i className="fab fa-laravel"></i> Laravel 12
+              </div>
             </div>
           </div>
         </div>
@@ -718,7 +901,11 @@ export default function PortfolioPage() {
             <p>{dict.skills_sub}</p>
           </div>
           <div className="skills-grid">
-            <div className="skill-category">
+            <div
+              className="skill-category tilt-card-3d"
+              onMouseMove={handleCardTiltMove}
+              onMouseLeave={handleCardTiltLeave}
+            >
               <h4>
                 <i className="fas fa-laptop-code"></i>{' '}
                 <span>{dict.sk_fe}</span>
@@ -734,7 +921,11 @@ export default function PortfolioPage() {
                 <span className="skill-tag">Alpine.js</span>
               </div>
             </div>
-            <div className="skill-category">
+            <div
+              className="skill-category tilt-card-3d"
+              onMouseMove={handleCardTiltMove}
+              onMouseLeave={handleCardTiltLeave}
+            >
               <h4>
                 <i className="fas fa-server"></i> <span>{dict.sk_be}</span>
               </h4>
@@ -748,7 +939,11 @@ export default function PortfolioPage() {
                 <span className="skill-tag">SheetJS (XLSX)</span>
               </div>
             </div>
-            <div className="skill-category">
+            <div
+              className="skill-category tilt-card-3d"
+              onMouseMove={handleCardTiltMove}
+              onMouseLeave={handleCardTiltLeave}
+            >
               <h4>
                 <i className="fas fa-database"></i> <span>{dict.sk_db}</span>
               </h4>
@@ -761,7 +956,11 @@ export default function PortfolioPage() {
                 <span className="skill-tag">MongoDB</span>
               </div>
             </div>
-            <div className="skill-category">
+            <div
+              className="skill-category tilt-card-3d"
+              onMouseMove={handleCardTiltMove}
+              onMouseLeave={handleCardTiltLeave}
+            >
               <h4>
                 <i className="fas fa-terminal"></i> <span>{dict.sk_tools}</span>
               </h4>
@@ -864,7 +1063,11 @@ export default function PortfolioPage() {
               <span>{dict.edu_tit}</span>
             </h3>
             <div className="edu-grid" style={{ marginBottom: '36px' }}>
-              <div className="edu-card">
+              <div
+                className="edu-card tilt-card-3d"
+                onMouseMove={handleCardTiltMove}
+                onMouseLeave={handleCardTiltLeave}
+              >
                 <div className="edu-icon">
                   <i className="fas fa-graduation-cap"></i>
                 </div>
@@ -875,7 +1078,11 @@ export default function PortfolioPage() {
                 </div>
               </div>
 
-              <div className="edu-card">
+              <div
+                className="edu-card tilt-card-3d"
+                onMouseMove={handleCardTiltMove}
+                onMouseLeave={handleCardTiltLeave}
+              >
                 <div className="edu-icon">
                   <i className="fas fa-school"></i>
                 </div>
@@ -886,7 +1093,11 @@ export default function PortfolioPage() {
                 </div>
               </div>
 
-              <div className="edu-card">
+              <div
+                className="edu-card tilt-card-3d"
+                onMouseMove={handleCardTiltMove}
+                onMouseLeave={handleCardTiltLeave}
+              >
                 <div className="edu-icon">
                   <i className="fas fa-book-open"></i>
                 </div>
@@ -902,7 +1113,11 @@ export default function PortfolioPage() {
               <span>{dict.edu_cert_tit}</span>
             </h3>
             <div className="edu-grid">
-              <div className="edu-card">
+              <div
+                className="edu-card tilt-card-3d"
+                onMouseMove={handleCardTiltMove}
+                onMouseLeave={handleCardTiltLeave}
+              >
                 <div className="edu-icon">
                   <i className="fas fa-code"></i>
                 </div>
@@ -922,7 +1137,11 @@ export default function PortfolioPage() {
                 </div>
               </div>
 
-              <div className="edu-card">
+              <div
+                className="edu-card tilt-card-3d"
+                onMouseMove={handleCardTiltMove}
+                onMouseLeave={handleCardTiltLeave}
+              >
                 <div className="edu-icon">
                   <i className="fas fa-certificate"></i>
                 </div>
@@ -942,7 +1161,11 @@ export default function PortfolioPage() {
                 </div>
               </div>
 
-              <div className="edu-card">
+              <div
+                className="edu-card tilt-card-3d"
+                onMouseMove={handleCardTiltMove}
+                onMouseLeave={handleCardTiltLeave}
+              >
                 <div className="edu-icon">
                   <i className="fas fa-language"></i>
                 </div>
@@ -962,7 +1185,11 @@ export default function PortfolioPage() {
                 </div>
               </div>
 
-              <div className="edu-card">
+              <div
+                className="edu-card tilt-card-3d"
+                onMouseMove={handleCardTiltMove}
+                onMouseLeave={handleCardTiltLeave}
+              >
                 <div className="edu-icon">
                   <i className="fas fa-file-signature"></i>
                 </div>
@@ -1114,7 +1341,13 @@ export default function PortfolioPage() {
                 }
 
                 return (
-                  <article className="project-card" key={r.name}>
+                  <article
+                    className="project-card tilt-card-3d"
+                    key={r.name}
+                    onMouseMove={handleCardTiltMove}
+                    onMouseLeave={handleCardTiltLeave}
+                  >
+                    <div className="card-shine"></div>
                     <div
                       className={`project-image ${
                         useFallback ? 'no-preview' : ''
