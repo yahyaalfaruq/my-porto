@@ -23,6 +23,9 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: 'Yahya Al Faruq', url: 'https://yahyaalfaruq.my.id' }],
   creator: 'Yahya Al Faruq',
+  verification: {
+    google: 'CZumEM8JoayfpnYVy5YUBsmVTUaX3_AetKOiYhXTPrE',
+  },
   alternates: {
     canonical: 'https://yahyaalfaruq.my.id',
   },
